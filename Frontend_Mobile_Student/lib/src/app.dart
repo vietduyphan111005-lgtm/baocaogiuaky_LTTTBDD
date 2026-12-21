@@ -102,14 +102,14 @@ class _StudentShellState extends State<StudentShell> {
     }
   }
 
-  Future<void> _submit(bool automatic) async {
+  Future<void> _submit(bool automatic, Map<int, String> answerSnapshot) async {
     if (exam == null) return;
     setState(() {
       busy = true;
       error = '';
     });
     try {
-      result = await widget.api.submit(attemptId, automatic);
+      result = await widget.api.submit(attemptId, automatic, answerSnapshot);
       final prefs = await SharedPreferences.getInstance();
       await prefs.remove('student.attempt.$attemptId.answers');
       page = 'result';
@@ -274,7 +274,7 @@ class ExamPage extends StatefulWidget {
   final ExamItem exam;
   final ExamContent content;
   final String attemptId;
-  final Future<void> Function(bool) onSubmit;
+  final Future<void> Function(bool, Map<int, String>) onSubmit;
   final VoidCallback onExit;
   @override
   State<ExamPage> createState() => _ExamPageState();
@@ -300,7 +300,7 @@ class _ExamPageState extends State<ExamPage> {
           seconds = 0;
           locked = true;
         });
-        widget.onSubmit(true);
+        widget.onSubmit(true, Map<int, String>.from(answers));
       } else {
         setState(() => seconds--);
       }
@@ -357,8 +357,13 @@ class _ExamPageState extends State<ExamPage> {
       saving = true;
     });
     final prefs = await SharedPreferences.getInstance();
+    final localSnapshot = <String, String>{
+      for (final entry in answers.entries) entry.key.toString(): entry.value,
+    };
     await prefs.setString(
-        'student.attempt.${widget.attemptId}.answers', jsonEncode(answers));
+      'student.attempt.${widget.attemptId}.answers',
+      jsonEncode(localSnapshot),
+    );
     final value = answers[current]!.isEmpty ? null : answers[current];
     try {
       await widget.api.save(widget.attemptId, current, value);
@@ -389,7 +394,7 @@ class _ExamPageState extends State<ExamPage> {
             onPressed: () {
               Navigator.pop(dialogContext);
               timer?.cancel();
-              widget.onSubmit(false);
+              widget.onSubmit(false, Map<int, String>.from(answers));
             },
             child: const Text('Xác nhận nộp'),
           ),

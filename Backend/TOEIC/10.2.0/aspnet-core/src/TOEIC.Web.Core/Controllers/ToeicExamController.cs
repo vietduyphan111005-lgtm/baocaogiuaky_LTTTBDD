@@ -391,33 +391,53 @@ namespace TOEIC.Controllers
         [HttpGet("exams/{examId:int}/analytics")]
         public async Task<ActionResult<ExamAnalyticsDto>> GetAnalytics(int examId)
         {
-            var stat = await _db.ExamStatistics
+            var submittedAttempts = await _db.ToeicExamAttempts
                 .AsNoTracking()
-                .FirstOrDefaultAsync(s => s.ExamId == examId);
+                .Where(a => a.ExamId == examId &&
+                    (a.Status == "Submitted" || a.Status == "AutoSubmitted"))
+                .Select(a => new { a.TotalCorrect, a.Status })
+                .ToListAsync();
 
-            var manualCount = await _db.ToeicExamAttempts
+            var answeredRows = await _db.ToeicAttemptAnswers
                 .AsNoTracking()
-                .CountAsync(a => a.ExamId == examId && a.Status == "Submitted");
-
-            var topWrong = await _db.TopWrongQuestions
-                .AsNoTracking()
-                .Where(w => w.ExamId == examId)
-                .Take(10)
-                .Select(w => new TopMissDto
+                .Where(aa => aa.Attempt != null && aa.Attempt.ExamId == examId &&
+                    (aa.Attempt.Status == "Submitted" || aa.Attempt.Status == "AutoSubmitted") &&
+                    aa.SelectedAnswerId.HasValue && aa.IsCorrect.HasValue)
+                .Select(aa => new
                 {
-                    QuestionNo = w.QuestionNumber,
-                    PartNumber = w.PartNumber,
-                    WrongCount = w.WrongCount,
-                    WrongRate = w.WrongRatePercent,
-                    Content = w.Content
+                    aa.QuestionId,
+                    QuestionNo = aa.Question.QuestionNumber,
+                    PartNumber = aa.Question.PartNumber,
+                    Content = aa.Question.Content,
+                    aa.IsCorrect
                 })
                 .ToListAsync();
 
+            var topWrong = answeredRows
+                .GroupBy(row => new { row.QuestionId, row.QuestionNo, row.PartNumber, row.Content })
+                .Select(group =>
+                {
+                    var totalAnswered = group.Count();
+                    var wrongCount = group.Count(row => row.IsCorrect == false);
+                    return new TopMissDto
+                    {
+                        QuestionNo = group.Key.QuestionNo,
+                        PartNumber = group.Key.PartNumber,
+                        WrongCount = wrongCount,
+                        WrongRate = totalAnswered == 0 ? 0 : (decimal)wrongCount * 100 / totalAnswered,
+                        Content = group.Key.Content
+                    };
+                })
+                .Where(item => item.WrongCount > 0)
+                .OrderByDescending(item => item.WrongCount)
+                .ThenByDescending(item => item.WrongRate)
+                .ToList();
+
             return Ok(new ExamAnalyticsDto
             {
-                Attempts = stat != null ? stat.TotalAttempts : 0,
-                AverageCorrect = stat != null ? stat.AverageScore : 0,
-                ManualSubmissions = manualCount,
+                Attempts = submittedAttempts.Count,
+                AverageCorrect = submittedAttempts.Count == 0 ? 0 : submittedAttempts.Average(a => a.TotalCorrect),
+                ManualSubmissions = submittedAttempts.Count(a => a.Status == "Submitted"),
                 TopMisses = topWrong
             });
         }
@@ -549,6 +569,53 @@ namespace TOEIC.Controllers
         {
             var attempt = await _db.ToeicExamAttempts.FirstOrDefaultAsync(a => a.AttemptId == attemptId);
             if (attempt == null) return NotFound("Không tìm thấy lượt thi.");
+
+            // Persist the client snapshot before grading. The final answer PUT can
+            // still be in flight when the student confirms submission.
+            if (attempt.Status == "InProgress" && input != null && input.Answers != null && input.Answers.Count > 0)
+            {
+                var questionNumbers = input.Answers.Keys.ToList();
+                var submittedQuestions = await _db.ToeicQuestions
+                    .Include(q => q.Answers)
+                    .Where(q => q.ExamId == attempt.ExamId && questionNumbers.Contains(q.QuestionNumber))
+                    .ToListAsync();
+                var questionIds = submittedQuestions.Select(q => q.QuestionId).ToList();
+                var existingAnswers = await _db.ToeicAttemptAnswers
+                    .Where(aa => aa.AttemptId == attemptId && questionIds.Contains(aa.QuestionId))
+                    .ToListAsync();
+                var existingByQuestion = existingAnswers.ToDictionary(aa => aa.QuestionId);
+
+                foreach (var question in submittedQuestions)
+                {
+                    var answerKey = input.Answers.ContainsKey(question.QuestionNumber)
+                        ? input.Answers[question.QuestionNumber]
+                        : null;
+                    ToeicAnswer selected = null;
+                    if (!string.IsNullOrWhiteSpace(answerKey))
+                    {
+                        selected = question.Answers.FirstOrDefault(a =>
+                            string.Equals(a.OptionLabel, answerKey.Trim(), StringComparison.OrdinalIgnoreCase));
+                        if (selected == null)
+                            return BadRequest("Đáp án gửi lên không hợp lệ ở câu " + question.QuestionNumber + ".");
+                    }
+
+                    ToeicAttemptAnswer saved;
+                    if (!existingByQuestion.TryGetValue(question.QuestionId, out saved))
+                    {
+                        saved = new ToeicAttemptAnswer
+                        {
+                            AttemptId = attemptId,
+                            QuestionId = question.QuestionId
+                        };
+                        _db.ToeicAttemptAnswers.Add(saved);
+                    }
+                    saved.SelectedAnswerId = selected != null ? (int?)selected.AnswerId : null;
+                    saved.IsCorrect = null;
+                    saved.UpdatedAt = DateTime.UtcNow;
+                }
+
+                await _db.SaveChangesAsync();
+            }
 
             var isAuto = (input != null && input.AutoSubmitted) || DateTime.UtcNow > attempt.DeadlineAt;
 

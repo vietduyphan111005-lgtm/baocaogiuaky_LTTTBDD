@@ -180,15 +180,23 @@ class StudentApi {
     );
   }
 
-  Future<ExamResult> submit(String id, bool automatic) async =>
-      ExamResult.fromJson(
-        await _map(
-          dio.post(
-            '/api/attempts/$id/submit',
-            data: {'autoSubmitted': automatic},
-          ),
-        ),
-      );
+  Future<ExamResult> submit(
+    String id,
+    bool automatic,
+    Map<int, String> answerSnapshot,
+  ) async {
+    final serializedAnswers = <String, String?>{
+      for (final entry in answerSnapshot.entries)
+        entry.key.toString(): entry.value.isEmpty ? null : entry.value,
+    };
+    final response = await _map(
+      dio.post(
+        '/api/attempts/$id/submit',
+        data: {'autoSubmitted': automatic, 'answers': serializedAnswers},
+      ),
+    );
+    return ExamResult.fromJson(response);
+  }
 }
 
 class ExamItem {

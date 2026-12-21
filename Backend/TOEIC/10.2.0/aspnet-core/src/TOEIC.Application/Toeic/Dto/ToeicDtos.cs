@@ -130,6 +130,9 @@ namespace TOEIC.Toeic.Dto
     public class SubmitAttemptInputDto
     {
         public bool AutoSubmitted { get; set; }
+        // Snapshot from the student client closes the race between the last
+        // autosave request and pressing Submit.
+        public Dictionary<int, string?> Answers { get; set; } = new();
     }
 
     public class PartSummaryDto
