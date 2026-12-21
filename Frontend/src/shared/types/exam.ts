@@ -1,0 +1,13 @@
+export type ExamStatus = 'published' | 'draft' | 'closed';
+export type Exam = { id: string; name: string; code: string; status: ExamStatus; active: boolean; attempts: number; durationMinutes: number; totalQuestions: number };
+export type Choice = { key: string; text: string };
+export type Question = { no: number; type: 'independent' | 'blank' | 'dependent'; prompt: string; choices: Choice[]; answer: string; hint: string; passageId?: number };
+export type Passage = { id: number; partNumber: 6 | 7; title: string; range: string; eyebrow: string; body: string };
+export type ExamFilter = 'all' | 'published' | 'draft';
+export type ImportIssue = { badge: string; title: string; detail: string };
+export type SessionInput = { name: string; startAt: string; endAt: string; durationMinutes: number };
+export type ExamResult = { correct: number; wrong: number; skipped: number; answers: Record<number, string>; submittedAt: string; autoSubmitted: boolean };
+export type ExamContent = { passages: Passage[]; questions: Question[] };
+export type ExamAnalytics = { attempts: number; averageCorrect: number; manualSubmissions: number; topMisses: { questionNo: number; partNumber: number; wrongCount: number; wrongRate: number }[] };
+export type ImportResult = { ok: true; exam: Exam } | { ok: false; errors: ImportIssue[] };
+export type ExamSession = { id: string; examId: string; name: string; startAt: string; endAt: string; durationMinutes: number; status: 'open' | 'closed' | 'scheduled'; attempts: number };

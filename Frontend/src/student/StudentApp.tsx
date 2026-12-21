@@ -1,0 +1,16 @@
+import { useEffect, useState } from 'react';
+import { ArrowLeft, BookOpen, Clock3, Wifi } from 'lucide-react';
+import { examApi } from '../shared/services/examApi';
+import type { Exam, ExamContent, ExamResult } from '../shared/types/exam';
+import { ExamTakingPage } from './pages/ExamTakingPage';
+import { ExamListPage } from './pages/ExamListPage';
+import { ExamResultPage } from './pages/ExamResultPage';
+type View = 'list' | 'taking' | 'result' | 'review';
+export function StudentApp({ onExit }: { onExit: () => void }) {
+  const [view, setView] = useState<View>('list'); const [exams, setExams] = useState<Exam[]>([]); const [exam, setExam] = useState<Exam | null>(null); const [content, setContent] = useState<ExamContent | null>(null); const [attemptId, setAttemptId] = useState(''); const [result, setResult] = useState<ExamResult | null>(null); const [loading, setLoading] = useState(true); const [error, setError] = useState('');
+  useEffect(() => { let cancelled = false; examApi.listExams(true).then(data => { if (!cancelled) { setExams(data); setError(''); } }).catch(reason => { if (!cancelled) setError(reason instanceof Error ? reason.message : 'Không tải được đề thi.'); }).finally(() => { if (!cancelled) setLoading(false); }); return () => { cancelled = true; }; }, []);
+  const start = async (selected: Exam) => { setLoading(true); setError(''); try { const [examContent, attempt] = await Promise.all([examApi.getExamContent(selected.id), examApi.startAttempt(selected.id)]); setExam(selected); setContent(examContent); setAttemptId(attempt.attemptId); setResult(null); setView('taking'); } catch (reason) { setError(reason instanceof Error ? reason.message : 'Không thể bắt đầu bài thi.'); } finally { setLoading(false); } };
+  if (view === 'taking' && exam && content) return <ExamTakingPage exam={exam} content={content} attemptId={attemptId} onFinish={setResult} onShowResult={() => setView('result')} onExit={() => setView('list')}/>;
+  const isResult = view === 'result' || view === 'review';
+  return <div className="student-app"><div className="phone-status"><b>9:41</b><span><i>▮ ▮ ▮</i> Wi-Fi <Wifi/></span></div><header className="student-app-header">{isResult ? <button onClick={() => view === 'review' ? setView('result') : setView('list')} aria-label="Quay lại"><ArrowLeft/></button> : <div className="student-brand"><b>R</b><strong>Readline</strong></div>}{isResult ? <h1>{view === 'review' ? 'Xem lại bài làm' : 'Kết quả'}</h1> : <button className="student-role-badge" onClick={onExit}>SINH VIÊN</button>}{isResult && <span className="student-reading-badge">READING</span>}</header><main className="student-app-main">{view === 'list' ? <ExamListPage exams={exams} loading={loading} error={error} onStart={start}/> : result && exam && content ? <ExamResultPage exam={exam} content={content} result={result} review={view === 'review'} onBack={() => setView('result')} onReview={() => setView('review')}/> : error ? <div className="empty-state">{error}</div> : null}</main>{!isResult && <nav className="student-bottom-nav"><button className="active" onClick={() => setView('list')}><BookOpen/> Đề thi</button><button onClick={() => result ? setView('result') : setError('Chưa có lịch sử làm bài.') }><Clock3/> Lịch sử</button></nav>}<div className="phone-home-indicator"><i/></div></div>;
+}

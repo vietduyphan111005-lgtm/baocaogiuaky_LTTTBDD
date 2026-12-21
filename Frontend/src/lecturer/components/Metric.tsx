@@ -1,0 +1,1 @@
+export function Metric({ title, value, detail }: { title: string; value: string; detail: string }) { return <div className="metric"><span>{title}</span><strong>{value}</strong><small>{detail}</small></div>; }

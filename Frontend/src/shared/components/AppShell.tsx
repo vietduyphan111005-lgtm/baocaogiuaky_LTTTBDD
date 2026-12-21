@@ -1,0 +1,8 @@
+import type { ReactNode } from 'react';
+import { BookOpen, ChartNoAxesColumn, Clock3 } from 'lucide-react';
+
+export type LecturerRoute = 'bank' | 'sessions' | 'stats' | 'preview';
+export function AppShell({ role, page, onNavigate, children }: { role: 'lecturer' | 'student'; page: string; onNavigate: (route: LecturerRoute) => void; children: ReactNode }) {
+  const title = page === 'bank' || page === 'preview' ? 'Ngân hàng đề' : page === 'stats' ? 'Thống kê' : 'Ca thi';
+  return <div className="app-shell"><aside className="sidebar"><div className="brand"><div className="brand-mark">R</div><div><b>Readline</b><small>{role === 'lecturer' ? 'TEACHER STUDIO' : 'STUDENT SPACE'}</small></div></div><div className="nav-caption">{role === 'lecturer' ? 'KHÔNG GIAN THI' : 'LUYỆN THI TOEIC'}</div><nav>{role === 'lecturer' ? <><button className={`nav-item ${page === 'bank' || page === 'preview' ? 'selected' : ''}`} onClick={() => onNavigate('bank')}><BookOpen/><span>Ngân hàng đề</span></button><button className={`nav-item ${page === 'sessions' ? 'selected' : ''}`} onClick={() => onNavigate('sessions')}><Clock3/><span>Ca thi</span></button><button className={`nav-item ${page === 'stats' ? 'selected' : ''}`} onClick={() => onNavigate('stats')}><ChartNoAxesColumn/><span>Thống kê</span></button></> : <button className="nav-item selected"><BookOpen/><span>Đề thi của tôi</span></button>}</nav><div className="profile"><b>{role === 'lecturer' ? 'Giảng viên' : 'Sinh viên'}</b><span>{role === 'lecturer' ? 'Quản trị kỳ thi' : 'MSSV 2380600375'}</span></div></aside><main className="main"><header className="topbar"><div>Reading Studio <span>/</span> {title}</div><span className="product-chip">TOEIC READING</span></header>{children}</main></div>;
+}
